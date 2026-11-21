@@ -156,23 +156,29 @@ namespace LucentControl.Tests {
                 if (!ScreenOverlay.NeedsOverlay(dimmed)) throw new Exception("Display com brilho 0.8 precisa de overlay");
             });
 
-            // 8. Brightness 0-200% Range and Boost
-            Run("Brightness: Escala 0 a 200% com centro em 100% (1.0) e ganho de matriz", delegate {
+            // 8. Brightness 0-1000% Range and Boost
+            Run("Brightness: Escala 0 a 1000% com padrao em 100% (1.0) e ganho de matriz", delegate {
                 DisplaySettings boost = new DisplaySettings();
-                boost.Brightness = 2.0; // 200%
+                boost.Brightness = 10.0; // 1000%
                 float[] m = new float[25];
                 DwmEngine.BuildMatrix(boost, true, m);
-                if (Math.Abs(m[0] - 2.0f) > 0.01f) throw new Exception("Diagonal do ganho de brilho 200% incorreta: " + m[0]);
+                if (Math.Abs(m[0] - 10.0f) > 0.01f) throw new Exception("Diagonal do ganho de brilho 1000% incorreta: " + m[0]);
 
-                if (!ScreenOverlay.NeedsOverlay(boost)) throw new Exception("Brilho 200% deve ativar Overlay para per-monitor");
+                if (!ScreenOverlay.NeedsOverlay(boost)) throw new Exception("Brilho 1000% deve ativar Overlay para per-monitor");
 
-                // Teste clamp no ProfileManager (suporta ate 2.00 sem truncar)
+                // Teste clamp no ProfileManager (suporta ate 10.00 / 1000% sem truncar)
                 DisplaySettings pSet = new DisplaySettings();
-                pSet.Brightness = 1.85;
+                pSet.Brightness = 8.50;
                 ProfileManager pm = new ProfileManager();
                 pm.SaveProfile("BoostTest", pSet);
-                UserProfile p = pm.Find("BoostTest");
-                if (p == null || Math.Abs(p.Brightness - 1.85) > 0.01) throw new Exception("ProfileManager nao preservou brilho 185%");
+                ProfileManager pmReloaded = new ProfileManager();
+                UserProfile p = pmReloaded.Find("BoostTest");
+                if (p == null || Math.Abs(p.Brightness - 8.50) > 0.01) throw new Exception("ProfileManager nao preservou brilho 850%");
+
+                double parsedB;
+                if (!SliderValueParser.TryParseSliderValue("1000%", 0.0, 10.0, 100.0, false, out parsedB) || Math.Abs(parsedB - 10.0) > 0.001) {
+                    throw new Exception("SliderValueParser falhou para 1000%");
+                }
             });
 
             // 9. Manual Numeric Entry Parser & DwmEngine.ForceReapply

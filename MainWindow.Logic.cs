@@ -450,7 +450,7 @@ namespace LucentControl {
             double v = s.Value;
             bool isMid = Math.Abs(v - 1.0) < 0.05;
             bool isMin = v <= 0.05;
-            bool isMax = v >= 1.95;
+            bool isMax = v >= (s.Maximum - 0.05);
 
             t0.Foreground = isMin ? new SolidColorBrush(accentColor) : new SolidColorBrush(Color.FromRgb(100, 116, 139));
             t200.Foreground = isMax ? new SolidColorBrush(accentColor) : new SolidColorBrush(Color.FromRgb(100, 116, 139));

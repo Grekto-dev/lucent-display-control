@@ -416,7 +416,7 @@ namespace LucentControl {
             titleSp.Children.Add(lblBrightnessTitle);
             topRow.Children.Add(titleSp);
 
-            FrameworkElement brightnessBadgeHost = CreateEditableBadge("100%", 0.00, 2.00, 1.00, 100.0, false, delegate { return sliderBrightness; }, out badgeBrightness);
+            FrameworkElement brightnessBadgeHost = CreateEditableBadge("100%", 0.00, 10.00, 1.00, 100.0, false, delegate { return sliderBrightness; }, out badgeBrightness);
             Grid.SetColumn(brightnessBadgeHost, 1);
             topRow.Children.Add(brightnessBadgeHost);
             Grid.SetRow(topRow, 0);
@@ -437,7 +437,7 @@ namespace LucentControl {
             sliderRow.Children.Add(iconDim);
 
             sliderBrightness = new Slider();
-            ConfigureSlider(sliderBrightness, 0.00, 2.00, 1.00, 0.01, 0.10, sliderStyleBlue);
+            ConfigureSlider(sliderBrightness, 0.00, 10.00, 1.00, 0.01, 0.25, sliderStyleBlue);
             sliderBrightness.ValueChanged += delegate {
                 if (!isUpdatingUi) {
                     badgeBrightness.Text = string.Format("{0}%", (int)Math.Round(sliderBrightness.Value * 100));
@@ -460,14 +460,14 @@ namespace LucentControl {
             Grid.SetRow(sliderRow, 1);
             g.Children.Add(sliderRow);
 
-            // Reference labels row: 0% ... [100%] ... 200%
-            Grid labelsRow = CreatePercentRangeTicks(new Thickness(19, 6, 22, 0), Color.FromRgb(56, 189, 248), Color.FromArgb(90, 30, 58, 138), out brightTick0, out brightTick100Badge, out brightTick100Text, out brightTick200);
+            // Reference labels row: 0% ... [100%] ... 1000%
+            Grid labelsRow = CreatePercentRangeTicks(new Thickness(19, 6, 22, 0), "1000%", Color.FromRgb(56, 189, 248), Color.FromArgb(90, 30, 58, 138), out brightTick0, out brightTick100Badge, out brightTick100Text, out brightTick200);
             Grid.SetRow(labelsRow, 2);
             g.Children.Add(labelsRow);
             return g;
         }
 
-        private Grid CreatePercentRangeTicks(Thickness margin, Color accentColor, Color badgeBg, out TextBlock t0, out Border midBadge, out TextBlock midText, out TextBlock t200) {
+        private Grid CreatePercentRangeTicks(Thickness margin, string maxLabel, Color accentColor, Color badgeBg, out TextBlock t0, out Border midBadge, out TextBlock midText, out TextBlock t200) {
             Grid labelsRow = new Grid();
             labelsRow.Margin = margin;
             labelsRow.ColumnDefinitions.Add(new ColumnDefinition() { Width = new GridLength(1, GridUnitType.Star) });
@@ -496,7 +496,7 @@ namespace LucentControl {
             labelsRow.Children.Add(midBadge);
 
             t200 = new TextBlock();
-            t200.Text = "200%";
+            t200.Text = maxLabel;
             t200.FontSize = 10;
             t200.Foreground = new SolidColorBrush(Color.FromRgb(100, 116, 139));
             t200.HorizontalAlignment = HorizontalAlignment.Right;
@@ -720,7 +720,7 @@ namespace LucentControl {
             Grid.SetRow(sliderVibrance, 1);
             g.Children.Add(sliderVibrance);
 
-            Grid labelsRow = CreatePercentRangeTicks(new Thickness(2, 6, 2, 0), Color.FromRgb(244, 114, 182), Color.FromArgb(90, 131, 24, 67), out vibranceTick0, out vibranceTick100Badge, out vibranceTick100Text, out vibranceTick200);
+            Grid labelsRow = CreatePercentRangeTicks(new Thickness(2, 6, 2, 0), "200%", Color.FromRgb(244, 114, 182), Color.FromArgb(90, 131, 24, 67), out vibranceTick0, out vibranceTick100Badge, out vibranceTick100Text, out vibranceTick200);
             Grid.SetRow(labelsRow, 2);
             g.Children.Add(labelsRow);
             return g;

@@ -5,7 +5,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6.svg)](https://www.microsoft.com/windows)
 [![Framework](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4.svg)](https://dotnet.microsoft.com/)
 
-A modern, ultra-lightweight Windows 11 native desktop application designed for fine-grained control over **Brightness (0% to 200%), Contrast, Gamma, Color Vibrance, Color Temperature (Kelvin), and Individual RGB Channels** across all monitors.
+A modern, ultra-lightweight Windows 11 native desktop application designed for fine-grained control over **Brightness (0% to 1000%), Contrast, Gamma, Color Vibrance, Color Temperature (Kelvin), and Individual RGB Channels** across all monitors.
 
 Engineered specifically for configurations where standard GPU utilities (NVIDIA Control Panel, Intel Graphics Command Center, AMD Software) fail or are unavailable—such as **DisplayLink USB docks, external USB-to-HDMI/DisplayPort adapters, integrated laptop panels, and monitors lacking physical hardware buttons**.
 
@@ -39,7 +39,7 @@ Engineered specifically for configurations where standard GPU utilities (NVIDIA 
 - **Shell Reapply Watcher:** Event-driven `SetWinEventHook` and display-change listeners automatically keep calibrations active when switching focus or reconnecting monitors.
 
 ### 🎚 Fine-Grained Picture & Color Tuning
-- **Brightness (0% to 200%):** Standard 100% level sits at the exact center of the slider track. Slide left to dim down to complete darkness (0%), or slide right to boost luminance up to **200%**.
+- **Brightness (0% to 1000%):** Default 100% level can be dimmed down to complete darkness (0%) or boosted up to **1000%**.
 - **Contrast (50% to 150%):** Midtone-preserving contrast control.
 - **Gamma (0.60 to 2.00):** Correct gamma curves with calibrated tick markers.
 - **Color Vibrance (0% to 200%):** Rec.709 perceptual saturation matrix boost, similar to NVIDIA Digital Vibrance.
