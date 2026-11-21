@@ -115,6 +115,17 @@ namespace LucentControl.Tests {
                 cSettings.Contrast = 1.5;
                 DwmEngine.BuildMatrix(cSettings, true, m);
                 if (Math.Abs(m[0] - 1.5f) > 0.01f) throw new Exception("Diagonal do contraste incorreta: " + m[0]);
+
+                // Mesmo com includeBrightnessAndTemp=false (monitor individual selecionado), Contrast/Gamma/RGB devem continuar ativos no DWM:
+                cSettings.Gamma = 1.4;
+                cSettings.Red = 0.8;
+                cSettings.Green = 0.7;
+                cSettings.Blue = 0.6;
+                DwmEngine.BuildMatrix(cSettings, false, m);
+                if (Math.Abs(m[0] - 1.2f) > 0.01f) throw new Exception("Contrast*Red deve funcionar com monitor individual selecionado: " + m[0]);
+                if (Math.Abs(m[6] - 1.05f) > 0.01f) throw new Exception("Contrast*Green deve funcionar com monitor individual selecionado: " + m[6]);
+                if (Math.Abs(m[12] - 0.9f) > 0.01f) throw new Exception("Contrast*Blue deve funcionar com monitor individual selecionado: " + m[12]);
+                if (Math.Abs(m[20]) < 0.01f) throw new Exception("Offset de Contrast/Gamma deve estar ativo com monitor individual selecionado: " + m[20]);
             });
 
             // 6. Scheduler Logic Tests

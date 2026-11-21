@@ -185,9 +185,12 @@ namespace LucentControl {
         private static MAGCOLOREFFECT effect = new MAGCOLOREFFECT { transform = new float[25] };
         private static readonly float[] last = new float[25];
 
-        /// <summary>Builds the 5x5 matrix for the given settings. Exposed for tests.</summary>
+        /// <summary>
+        /// Builds the 5x5 matrix for the given settings (always includes Contrast, Gamma, RGB gains and Vibrance;
+        /// optionally includes Brightness and Color Temperature). Exposed for tests.
+        /// </summary>
         public static void BuildMatrix(DisplaySettings s, bool includeBrightnessAndTemp, float[] m) {
-            BuildMatrix(s, includeBrightnessAndTemp, true, m);
+            BuildMatrix(s, includeBrightnessAndTemp, true, true, m);
         }
 
         /// <summary>
@@ -195,21 +198,32 @@ namespace LucentControl {
         /// from cross-channel color vibrance/saturation (which only a 3x3/5x5 matrix can compute).
         /// </summary>
         public static void BuildMatrix(DisplaySettings s, bool includeToneAndGains, bool includeVibrance, float[] m) {
-            double brightness = includeToneAndGains ? s.Brightness : 1.0;
-            double kelvin = includeToneAndGains ? s.Temperature : 6500.0;
+            BuildMatrix(s, includeToneAndGains, includeToneAndGains, includeVibrance, m);
+        }
+
+        /// <summary>
+        /// Builds the 5x5 DWM color transformation matrix:
+        /// - includeBrightnessAndTemp: false only when multi-monitor ScreenOverlay handles per-monitor brightness/temperature.
+        /// - includeContrastGammaRgb: false only when HardwareLutEngine already applied tone & RGB gains in the GPU LUT.
+        /// - includeVibrance: cross-channel Rec.709 color saturation.
+        /// </summary>
+        public static void BuildMatrix(DisplaySettings s, bool includeBrightnessAndTemp, bool includeContrastGammaRgb, bool includeVibrance, float[] m) {
+            bool applyBt = includeBrightnessAndTemp && includeContrastGammaRgb;
+            double brightness = applyBt ? s.Brightness : 1.0;
+            double kelvin = applyBt ? s.Temperature : 6500.0;
 
             double tr = 1.0, tg = 1.0, tb = 1.0;
-            if (includeToneAndGains) {
+            if (applyBt) {
                 GammaMath.CalculateColorTemp(kelvin, out tr, out tg, out tb);
             }
 
-            float c = includeToneAndGains ? (float)s.Contrast : 1.0f;
-            float gammaOffset = includeToneAndGains ? (float)(Math.Pow(0.5, 1.0 / Math.Max(0.1, s.Gamma)) - 0.5) : 0.0f;
-            float cOffset = includeToneAndGains ? (0.5f * (1.0f - c) + gammaOffset) : 0.0f;
+            float c = includeContrastGammaRgb ? (float)s.Contrast : 1.0f;
+            float gammaOffset = includeContrastGammaRgb ? (float)(Math.Pow(0.5, 1.0 / Math.Max(0.1, s.Gamma)) - 0.5) : 0.0f;
+            float cOffset = includeContrastGammaRgb ? (0.5f * (1.0f - c) + gammaOffset) : 0.0f;
 
-            float rGain = includeToneAndGains ? (float)(s.Red * tr * brightness) : 1.0f;
-            float gGain = includeToneAndGains ? (float)(s.Green * tg * brightness) : 1.0f;
-            float bGain = includeToneAndGains ? (float)(s.Blue * tb * brightness) : 1.0f;
+            float rGain = includeContrastGammaRgb ? (float)(s.Red * tr * brightness) : 1.0f;
+            float gGain = includeContrastGammaRgb ? (float)(s.Green * tg * brightness) : 1.0f;
+            float bGain = includeContrastGammaRgb ? (float)(s.Blue * tb * brightness) : 1.0f;
 
             float sat = includeVibrance ? (float)s.Vibrance : 1.0f;
             float invSat = 1.0f - sat;
@@ -251,14 +265,18 @@ namespace LucentControl {
         }
 
         public static void Apply(DisplaySettings s, bool full) {
-            Apply(s, full, true);
+            Apply(s, full, true, true);
         }
 
         /// <param name="includeToneAndGains">Whether DWM should apply brightness, temp, contrast, gamma and RGB.</param>
         /// <param name="includeVibrance">Whether DWM should apply color saturation / vibrance.</param>
         public static void Apply(DisplaySettings s, bool includeToneAndGains, bool includeVibrance) {
+            Apply(s, includeToneAndGains, includeToneAndGains, includeVibrance);
+        }
+
+        public static void Apply(DisplaySettings s, bool includeBrightnessAndTemp, bool includeContrastGammaRgb, bool includeVibrance) {
             float[] m = effect.transform;
-            BuildMatrix(s, includeToneAndGains, includeVibrance, m);
+            BuildMatrix(s, includeBrightnessAndTemp, includeContrastGammaRgb, includeVibrance, m);
 
             if (hasLast && SameAsLast(m)) return;
             if (!isInitialized) {

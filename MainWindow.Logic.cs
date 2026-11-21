@@ -189,6 +189,7 @@ namespace LucentControl {
                 selectedMonitorIndex = capturedIdx;
                 HighlightActiveMonitorCard();
                 UpdateUiFromSettings();
+                ApplyAllActiveSettings();
             };
             return b;
         }
@@ -271,9 +272,15 @@ namespace LucentControl {
 
             b.Child = g;
             b.MouseLeftButtonDown += delegate {
+                DisplaySettings current = GetCurrentWorkingSettings();
+                globalSettings.CopyFrom(current);
+                foreach (string k in settingsPerMonitor.Keys) {
+                    settingsPerMonitor[k].CopyFrom(current);
+                }
                 syncAllMonitors = true;
                 HighlightActiveMonitorCard();
                 UpdateUiFromSettings();
+                ApplyAllActiveSettings();
             };
             return b;
         }
@@ -494,7 +501,8 @@ namespace LucentControl {
             s.Green = sliderGreen.Value;
             s.Blue = sliderBlue.Value;
 
-            if (syncAllMonitors) {
+            if (syncAllMonitors || screenDevices.Count <= 1) {
+                globalSettings.CopyFrom(s);
                 foreach (string k in settingsPerMonitor.Keys) {
                     settingsPerMonitor[k].CopyFrom(s);
                 }
@@ -525,6 +533,24 @@ namespace LucentControl {
             }
         }
 
+        private bool AllMonitorsShareBrightnessAndTemp() {
+            if (screenDevices == null || screenDevices.Count <= 1) return true;
+            DisplaySettings first = null;
+            for (int i = 0; i < screenDevices.Count; i++) {
+                DisplaySettings ds;
+                if (!settingsPerMonitor.TryGetValue(screenDevices[i].DeviceName, out ds)) continue;
+                if (first == null) {
+                    first = ds;
+                } else {
+                    if (Math.Abs(ds.Brightness - first.Brightness) > 0.005 ||
+                        Math.Abs(ds.Temperature - first.Temperature) > 25.0) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
         public void ApplyAllActiveSettings() {
             DisplaySettings s = GetCurrentWorkingSettings();
             if (config.UseHardwareLut) {
@@ -532,7 +558,7 @@ namespace LucentControl {
                 if (lutOk) {
                     // Hardware LUT handles brightness/contrast/gamma/temp/RGB over Start Menu, Taskbar & UAC;
                     // DWM handles cross-channel Color Vibrance only (avoid double-applying).
-                    DwmEngine.Apply(s, false, true);
+                    DwmEngine.Apply(s, false, false, true);
                     overlayManager.CloseAll();
                     return;
                 }
@@ -541,8 +567,9 @@ namespace LucentControl {
                 HardwareLutEngine.ResetAll(screenDevices);
             }
 
-            DwmEngine.Apply(s, syncAllMonitors, true);
-            if (syncAllMonitors) {
+            bool fullDwm = syncAllMonitors || screenDevices.Count <= 1 || AllMonitorsShareBrightnessAndTemp();
+            DwmEngine.Apply(s, fullDwm, true, true);
+            if (fullDwm) {
                 overlayManager.CloseAll();
             } else {
                 overlayManager.Apply(screenDevices, settingsPerMonitor);
@@ -566,7 +593,8 @@ namespace LucentControl {
             s.Blue = blue;
             s.Vibrance = vibrance;
 
-            if (syncAllMonitors) {
+            if (syncAllMonitors || screenDevices.Count <= 1) {
+                globalSettings.CopyFrom(s);
                 foreach (string k in settingsPerMonitor.Keys) {
                     settingsPerMonitor[k].CopyFrom(s);
                 }
