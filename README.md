@@ -1,7 +1,7 @@
 # ☼ Lucent Display Control
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
-[![Release](https://img.shields.io/badge/Release-v0.2.1-brightgreen.svg)](https://github.com/Grekto-dev/lucent-display-control/releases)
+[![Release](https://img.shields.io/badge/Release-v0.2.2-brightgreen.svg)](https://github.com/Grekto-dev/lucent-display-control/releases)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6.svg)](https://www.microsoft.com/windows)
 [![Framework](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4.svg)](https://dotnet.microsoft.com/)
 

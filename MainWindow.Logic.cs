@@ -361,7 +361,6 @@ namespace LucentControl {
                 activeProfileName = snap.ActiveProfileName;
                 hasCustomProfileAssigned = snap.HasCustomProfileAssigned;
                 hasUnsavedChanges = snap.HasUnsavedChanges;
-                syncAllMonitors = snap.SyncAllMonitors;
 
                 HighlightActiveMonitorCard();
                 UpdateUiFromSettings();

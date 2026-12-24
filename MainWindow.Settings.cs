@@ -653,7 +653,7 @@ namespace LucentControl {
             dataCard.Child = dataSp;
             sp.Children.Add(dataCard);
 
-            // 7. About Card with Version 0.2.1
+            // 7. About Card with Version 0.2.2
             Border aboutCard = CreateDashboardCard();
             aboutCard.Margin = new Thickness(0, 0, 0, 18);
             StackPanel aboutSp = new StackPanel();

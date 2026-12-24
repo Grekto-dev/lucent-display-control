@@ -1013,7 +1013,7 @@ namespace LucentControl {
             foot.Children.Add(statusRow);
 
             TextBlock verTb = new TextBlock();
-            verTb.Text = "Lucent Display Control v0.2.1";
+            verTb.Text = "Lucent Display Control v0.2.2";
             verTb.FontSize = 10;
             verTb.Foreground = new SolidColorBrush(Color.FromRgb(100, 116, 139));
             verTb.Margin = new Thickness(6, 0, 0, 0);
