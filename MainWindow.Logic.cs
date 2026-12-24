@@ -273,16 +273,6 @@ namespace LucentControl {
             b.Child = g;
             b.MouseLeftButtonDown += delegate {
                 DisplaySettings current = GetCurrentWorkingSettings();
-                bool willChange = false;
-                foreach (string k in settingsPerMonitor.Keys) {
-                    if (!settingsPerMonitor[k].NearlyEquals(current)) {
-                        willChange = true;
-                        break;
-                    }
-                }
-                if (willChange && config.AutoRevertEnabled) {
-                    BeginOrResetRevert(CaptureDisplaySnapshot());
-                }
                 globalSettings.CopyFrom(current);
                 foreach (string k in settingsPerMonitor.Keys) {
                     settingsPerMonitor[k].CopyFrom(current);
@@ -592,7 +582,8 @@ namespace LucentControl {
 
         private void OnControlChanged() {
             if (isUpdatingUi) return;
-            DisplaySnapshot beforeChange = config.AutoRevertEnabled ? CaptureDisplaySnapshot() : null;
+            bool trackRevert = config.AutoRevertEnabled && !suppressNextRevertTrigger;
+            DisplaySnapshot beforeChange = trackRevert ? CaptureDisplaySnapshot() : null;
             DisplaySettings s = GetCurrentWorkingSettings();
             s.Brightness = sliderBrightness.Value;
             s.Contrast = sliderContrast.Value;
@@ -610,13 +601,14 @@ namespace LucentControl {
                 }
             }
 
-            if (config.AutoRevertEnabled) {
+            if (trackRevert) {
                 BeginOrResetRevert(beforeChange);
             }
 
             ApplyAllActiveSettings();
 
-            if (config.AutoSave && !config.AutoRevertEnabled) {
+            bool saveNow = config.AutoSave && (!config.AutoRevertEnabled || (suppressNextRevertTrigger && !revertTracker.IsPending && hasCustomProfileAssigned));
+            if (saveNow) {
                 // First-time save prompt if user has not named a custom profile yet
                 if (!hasCustomProfileAssigned) {
                     System.Windows.Input.Mouse.Capture(null);
@@ -754,12 +746,7 @@ namespace LucentControl {
         }
 
         private void ResetCurrentOrAll() {
-            DisplaySettings cur = GetCurrentWorkingSettings();
-            DisplaySettings def = new DisplaySettings();
-            bool changed = !cur.NearlyEquals(def) || !string.Equals(activeProfileName, "Standard", StringComparison.OrdinalIgnoreCase);
-            if (config.AutoRevertEnabled && changed) {
-                BeginOrResetRevert(CaptureDisplaySnapshot());
-            }
+            CancelPendingRevert();
 
             DisplaySettings s = GetCurrentWorkingSettings();
             s.ResetToDefaults();

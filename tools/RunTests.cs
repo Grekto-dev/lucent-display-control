@@ -260,8 +260,8 @@ namespace LucentControl.Tests {
                 if (!reloaded.RunAsAdmin) throw new Exception("AppConfig nao persistiu RunAsAdmin");
             });
 
-            // 13. I18n Help & Version 0.2.0 Localization Completeness
-            Run("I18n: Help documentation keys and v0.2.0 localized across all 7 languages", delegate {
+            // 13. I18n Help & Version 0.2.1 Localization Completeness
+            Run("I18n: Help documentation keys and v0.2.1 localized across all 7 languages", delegate {
                 AppLanguage origLang = I18n.CurrentLanguage;
                 try {
                     string[] keysToCheck = new string[] {
@@ -287,8 +287,8 @@ namespace LucentControl.Tests {
                                 throw new Exception("Missing translation for " + key + " in " + lang);
                             }
                         }
-                        if (!I18n.T("AboutVersion").Contains("0.2.0")) {
-                            throw new Exception("AboutVersion does not contain 0.2.0 in " + lang);
+                        if (!I18n.T("AboutVersion").Contains("0.2.1")) {
+                            throw new Exception("AboutVersion does not contain 0.2.1 in " + lang);
                         }
                     }
                 } finally {

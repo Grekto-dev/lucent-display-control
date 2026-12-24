@@ -375,7 +375,12 @@ namespace LucentControl {
                 exitEdit();
                 Slider target = getSlider();
                 if (target != null) {
-                    target.Value = defaultValue;
+                    suppressNextRevertTrigger = true;
+                    try {
+                        target.Value = defaultValue;
+                    } finally {
+                        suppressNextRevertTrigger = false;
+                    }
                     target.Focus();
                 }
             };
@@ -942,7 +947,7 @@ namespace LucentControl {
                 HighlightPresetPill(btnPresetWarm);
             });
             btnPresetNeutral = CreatePresetPill("◎", I18n.T("PresetNeutral"), true, delegate {
-                ApplyPreset(1.0, 1.0, 1.0, 6500, 1.0, 1.0, 1.0, 1.00, "Standard", true);
+                ApplyPreset(1.0, 1.0, 1.0, 6500, 1.0, 1.0, 1.0, 1.00, "Standard", false);
                 HighlightPresetPill(btnPresetNeutral);
             });
             btnPresetCool = CreatePresetPill("❄", I18n.T("PresetCool"), false, delegate {
@@ -1098,7 +1103,8 @@ namespace LucentControl {
                     string profName = comboActiveProfile.SelectedItem.ToString();
                     UserProfile p = profileManager.Find(profName);
                     if (p != null) {
-                        ApplyPreset(p.Brightness, p.Contrast, p.Gamma, p.Temperature, p.Red, p.Green, p.Blue, p.Vibrance, p.Name, true);
+                        bool shouldTrack = !string.Equals(p.Name, "Standard", StringComparison.OrdinalIgnoreCase);
+                        ApplyPreset(p.Brightness, p.Contrast, p.Gamma, p.Temperature, p.Red, p.Green, p.Blue, p.Vibrance, p.Name, shouldTrack);
                         activeProfileName = p.Name;
                         hasCustomProfileAssigned = !p.IsBuiltIn;
                         hasUnsavedChanges = false;

@@ -252,6 +252,7 @@ namespace LucentControl {
         private TextBlock lblActiveProfileTitle;
 
         private bool isUpdatingUi = false;
+        private bool suppressNextRevertTrigger = false;
 
         public MainWindow(bool startMinimized) {
             config = AppConfig.Load();
@@ -1012,7 +1013,7 @@ namespace LucentControl {
             foot.Children.Add(statusRow);
 
             TextBlock verTb = new TextBlock();
-            verTb.Text = "Lucent Display Control v0.2.0";
+            verTb.Text = "Lucent Display Control v0.2.1";
             verTb.FontSize = 10;
             verTb.Foreground = new SolidColorBrush(Color.FromRgb(100, 116, 139));
             verTb.Margin = new Thickness(6, 0, 0, 0);
