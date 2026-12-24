@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -267,6 +268,7 @@ namespace LucentControl.Tests {
                         "NavHelp", "Vibrance", "AboutVersion",
                         "RunAsAdminTitle", "VideoEngineValueLut",
                         "SchedStatusActive", "SchedStatusInactive",
+                        "AutoRevertTitle", "AutoRevertDesc", "AutoRevertSecondsLabel",
                         "HelpTitle", "HelpSubtitle",
                         "HelpMonitorsTitle", "HelpMonitorsBody",
                         "HelpSlidersTitle", "HelpSlidersBody",
@@ -291,6 +293,82 @@ namespace LucentControl.Tests {
                     }
                 } finally {
                     I18n.CurrentLanguage = origLang;
+                }
+            });
+
+            // 14. Auto-Revert Countdown Tracker & Config Persistence
+            Run("AutoRevert: Snapshot multi-operacao, reset do contador, expiracao e persistencia", delegate {
+                // Default config values
+                AppConfig defCfg = new AppConfig();
+                if (!defCfg.AutoRevertEnabled || defCfg.AutoRevertSeconds != 15) {
+                    throw new Exception("Valores padrao de AutoRevert invalidos");
+                }
+                defCfg.AutoRevertEnabled = false;
+                defCfg.AutoRevertSeconds = 45;
+                defCfg.Save();
+                AppConfig reloaded = AppConfig.Load();
+                if (reloaded.AutoRevertEnabled || reloaded.AutoRevertSeconds != 45) {
+                    throw new Exception("AppConfig nao persistiu AutoRevertEnabled/AutoRevertSeconds");
+                }
+
+                // Clamp
+                if (DisplayRevertTracker.ClampSeconds(1) != DisplayRevertTracker.MinSeconds ||
+                    DisplayRevertTracker.ClampSeconds(999) != DisplayRevertTracker.MaxSeconds) {
+                    throw new Exception("ClampSeconds fora do limite esperado");
+                }
+
+                // Snapshot + reset timer on subsequent edits keeps original snapshot
+                DisplaySettings origGlobal = new DisplaySettings();
+                origGlobal.Brightness = 1.0;
+                origGlobal.Contrast = 1.0;
+                Dictionary<string, DisplaySettings> origMap = new Dictionary<string, DisplaySettings>();
+                origMap["\\\\.\\DISPLAY1"] = origGlobal.Clone();
+
+                DisplayRevertTracker tracker = new DisplayRevertTracker();
+                tracker.BeginOrReset(15, new DisplaySnapshot(origGlobal, origMap, "Standard", false, false, false));
+                if (!tracker.IsPending || tracker.SecondsRemaining != 15) {
+                    throw new Exception("Contador deveria iniciar em 15");
+                }
+
+                // Mutate originals externally to confirm deep clone isolation
+                origGlobal.Brightness = 0.5;
+                origMap["\\\\.\\DISPLAY1"].Contrast = 1.4;
+
+                // Tick 5 times -> 10s left
+                for (int i = 0; i < 5; i++) {
+                    if (tracker.Tick()) throw new Exception("Nao deveria expirar antes de 15s");
+                }
+                if (tracker.SecondsRemaining != 10) throw new Exception("Esperado 10s restantes, obteve " + tracker.SecondsRemaining);
+
+                // Second edit resets countdown back to 15s without replacing the original snapshot
+                DisplaySettings midGlobal = new DisplaySettings();
+                midGlobal.Brightness = 0.5;
+                Dictionary<string, DisplaySettings> midMap = new Dictionary<string, DisplaySettings>();
+                midMap["\\\\.\\DISPLAY1"] = midGlobal.Clone();
+                tracker.BeginOrReset(15, new DisplaySnapshot(midGlobal, midMap, "Warm", false, true, true));
+                if (tracker.SecondsRemaining != 15) throw new Exception("Segunda modificacao deveria resetar contador para 15s");
+
+                // Tick 14 times -> 1s left (still not expired)
+                for (int i = 0; i < 14; i++) {
+                    if (tracker.Tick()) throw new Exception("Expirou cedo demais no tick " + i);
+                }
+                if (tracker.SecondsRemaining != 1) throw new Exception("Esperado 1s restante");
+
+                // Final tick expires -> original snapshot restored
+                if (!tracker.Tick()) throw new Exception("Deveria expirar no 15o segundo");
+                if (tracker.IsPending) throw new Exception("IsPending deveria ser false apos expirar");
+                DisplaySnapshot snap = tracker.TakeSnapshotAndClear();
+                if (snap == null || Math.Abs(snap.GlobalSettings.Brightness - 1.0) > 0.001 ||
+                    Math.Abs(snap.PerMonitor["\\\\.\\DISPLAY1"].Contrast - 1.0) > 0.001 ||
+                    snap.ActiveProfileName != "Standard" || snap.SyncAllMonitors) {
+                    throw new Exception("Snapshot revertido nao preservou o estado original antes da primeira alteracao");
+                }
+
+                // Commit clears pending without expiring
+                tracker.BeginOrReset(15, new DisplaySnapshot(midGlobal, midMap, "Warm", false, true, false));
+                tracker.Commit();
+                if (tracker.IsPending || tracker.SecondsRemaining != 0 || tracker.Tick()) {
+                    throw new Exception("Commit deveria cancelar o contador imediatamente");
                 }
             });
 

@@ -662,6 +662,8 @@ namespace LucentControl {
         public string StartupProfile = "Standard";
         public bool UseHardwareLut = false;
         public bool RunAsAdmin = false;
+        public bool AutoRevertEnabled = true;
+        public int AutoRevertSeconds = DisplayRevertTracker.DefaultSeconds;
 
         // Scheduler
         public bool SchedulerEnabled = false;
@@ -702,6 +704,8 @@ namespace LucentControl {
                         case "StartupProfile": if (val.Length > 0) cfg.StartupProfile = val; break;
                         case "UseHardwareLut": if (bool.TryParse(val, out b)) cfg.UseHardwareLut = b; break;
                         case "RunAsAdmin": if (bool.TryParse(val, out b)) cfg.RunAsAdmin = b; break;
+                        case "AutoRevertEnabled": if (bool.TryParse(val, out b)) cfg.AutoRevertEnabled = b; break;
+                        case "AutoRevertSeconds": if (int.TryParse(val, out i)) cfg.AutoRevertSeconds = DisplayRevertTracker.ClampSeconds(i); break;
                         case "SchedulerEnabled": if (bool.TryParse(val, out b)) cfg.SchedulerEnabled = b; break;
                         case "SchedulerNotify": if (bool.TryParse(val, out b)) cfg.SchedulerNotify = b; break;
                         case "SlotDayHour": if (int.TryParse(val, out i)) cfg.SlotDayHour = Clamp(i, 0, 23); break;
@@ -731,6 +735,8 @@ namespace LucentControl {
                 lines.Add("StartupProfile=" + StartupProfile);
                 lines.Add("UseHardwareLut=" + UseHardwareLut);
                 lines.Add("RunAsAdmin=" + RunAsAdmin);
+                lines.Add("AutoRevertEnabled=" + AutoRevertEnabled);
+                lines.Add("AutoRevertSeconds=" + DisplayRevertTracker.ClampSeconds(AutoRevertSeconds));
                 lines.Add("SchedulerEnabled=" + SchedulerEnabled);
                 lines.Add("SchedulerNotify=" + SchedulerNotify);
                 lines.Add("SlotDayHour=" + SlotDayHour);
@@ -1015,6 +1021,82 @@ namespace LucentControl {
                 }
             }
             return best;
+        }
+    }
+
+    /// <summary>Snapshot of display settings and profile state captured before an unconfirmed change batch.</summary>
+    public class DisplaySnapshot {
+        public DisplaySettings GlobalSettings;
+        public Dictionary<string, DisplaySettings> PerMonitor;
+        public string ActiveProfileName;
+        public bool HasCustomProfileAssigned;
+        public bool HasUnsavedChanges;
+        public bool SyncAllMonitors;
+
+        public DisplaySnapshot(DisplaySettings global, Dictionary<string, DisplaySettings> perMonitor,
+            string profileName, bool hasCustom, bool hasUnsaved, bool syncAll) {
+            GlobalSettings = global != null ? global.Clone() : new DisplaySettings();
+            PerMonitor = new Dictionary<string, DisplaySettings>(StringComparer.OrdinalIgnoreCase);
+            if (perMonitor != null) {
+                foreach (KeyValuePair<string, DisplaySettings> kvp in perMonitor) {
+                    PerMonitor[kvp.Key] = kvp.Value != null ? kvp.Value.Clone() : new DisplaySettings();
+                }
+            }
+            ActiveProfileName = string.IsNullOrEmpty(profileName) ? "Standard" : profileName;
+            HasCustomProfileAssigned = hasCustom;
+            HasUnsavedChanges = hasUnsaved;
+            SyncAllMonitors = syncAll;
+        }
+    }
+
+    /// <summary>Pure countdown/revert state machine (no UI) so it can be unit-tested.</summary>
+    public class DisplayRevertTracker {
+        public const int DefaultSeconds = 15;
+        public const int MinSeconds = 3;
+        public const int MaxSeconds = 300;
+
+        private DisplaySnapshot pendingSnapshot;
+        public bool IsPending { get; private set; }
+        public int SecondsRemaining { get; private set; }
+
+        public static int ClampSeconds(int value) {
+            if (value < MinSeconds) return MinSeconds;
+            if (value > MaxSeconds) return MaxSeconds;
+            return value;
+        }
+
+        public void BeginOrReset(int durationSeconds, DisplaySnapshot stateBeforeChange) {
+            if (!IsPending) {
+                pendingSnapshot = stateBeforeChange;
+                IsPending = true;
+            }
+            SecondsRemaining = ClampSeconds(durationSeconds);
+        }
+
+        /// <summary>Advances the countdown by 1 second. Returns true when expired and caller should revert.</summary>
+        public bool Tick() {
+            if (!IsPending) return false;
+            SecondsRemaining--;
+            if (SecondsRemaining <= 0) {
+                IsPending = false;
+                SecondsRemaining = 0;
+                return true;
+            }
+            return false;
+        }
+
+        public DisplaySnapshot TakeSnapshotAndClear() {
+            DisplaySnapshot snap = pendingSnapshot;
+            pendingSnapshot = null;
+            IsPending = false;
+            SecondsRemaining = 0;
+            return snap;
+        }
+
+        public void Commit() {
+            pendingSnapshot = null;
+            IsPending = false;
+            SecondsRemaining = 0;
         }
     }
 }

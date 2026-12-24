@@ -273,6 +273,16 @@ namespace LucentControl {
             b.Child = g;
             b.MouseLeftButtonDown += delegate {
                 DisplaySettings current = GetCurrentWorkingSettings();
+                bool willChange = false;
+                foreach (string k in settingsPerMonitor.Keys) {
+                    if (!settingsPerMonitor[k].NearlyEquals(current)) {
+                        willChange = true;
+                        break;
+                    }
+                }
+                if (willChange && config.AutoRevertEnabled) {
+                    BeginOrResetRevert(CaptureDisplaySnapshot());
+                }
                 globalSettings.CopyFrom(current);
                 foreach (string k in settingsPerMonitor.Keys) {
                     settingsPerMonitor[k].CopyFrom(current);
@@ -301,10 +311,101 @@ namespace LucentControl {
                 }
             }
 
-            if (btnApplyToMonitor != null) {
-                string monLbl = syncAllMonitors ? I18n.T("AllDisplays") : (selectedMonitorIndex < screenDevices.Count ? screenDevices[selectedMonitorIndex].DisplayLabel : "Monitor");
-                SetHeaderActionBtnText(btnApplyToMonitor, "\u2713", I18n.T("ApplyToMonitor", monLbl));
+            UpdateApplyButtonText();
+        }
+
+        private DisplaySnapshot CaptureDisplaySnapshot() {
+            return new DisplaySnapshot(globalSettings, settingsPerMonitor, activeProfileName, hasCustomProfileAssigned, hasUnsavedChanges, syncAllMonitors);
+        }
+
+        private void EnsureRevertTimer() {
+            if (revertTimer != null) return;
+            revertTimer = new DispatcherTimer();
+            revertTimer.Interval = TimeSpan.FromSeconds(1);
+            revertTimer.Tick += delegate {
+                if (revertTracker.Tick()) {
+                    RevertPendingChanges();
+                } else {
+                    UpdateApplyButtonText();
+                }
+            };
+        }
+
+        private void BeginOrResetRevert(DisplaySnapshot beforeChange) {
+            if (!config.AutoRevertEnabled) return;
+            EnsureRevertTimer();
+            revertTracker.BeginOrReset(config.AutoRevertSeconds, beforeChange);
+            revertTimer.Stop();
+            revertTimer.Start();
+            UpdateApplyButtonText();
+        }
+
+        private void CancelPendingRevert() {
+            if (revertTimer != null) revertTimer.Stop();
+            revertTracker.Commit();
+            UpdateApplyButtonText();
+        }
+
+        private void CommitPendingChanges() {
+            if (revertTimer != null) revertTimer.Stop();
+            revertTracker.Commit();
+            UpdateApplyButtonText();
+            ApplyAllActiveSettings();
+            if (config.AutoSave) {
+                SaveActiveProfile();
             }
+        }
+
+        private void RevertPendingChanges() {
+            if (revertTimer != null) revertTimer.Stop();
+            DisplaySnapshot snap = revertTracker.TakeSnapshotAndClear();
+            if (snap != null) {
+                globalSettings.CopyFrom(snap.GlobalSettings);
+                foreach (KeyValuePair<string, DisplaySettings> kvp in snap.PerMonitor) {
+                    if (settingsPerMonitor.ContainsKey(kvp.Key)) {
+                        settingsPerMonitor[kvp.Key].CopyFrom(kvp.Value);
+                    } else {
+                        settingsPerMonitor[kvp.Key] = kvp.Value.Clone();
+                    }
+                }
+                activeProfileName = snap.ActiveProfileName;
+                hasCustomProfileAssigned = snap.HasCustomProfileAssigned;
+                hasUnsavedChanges = snap.HasUnsavedChanges;
+                syncAllMonitors = snap.SyncAllMonitors;
+
+                HighlightActiveMonitorCard();
+                UpdateUiFromSettings();
+                ApplyAllActiveSettings();
+                PopulateProfilesDropdown(comboActiveProfile);
+                HighlightPresetPillForProfile(activeProfileName);
+                if (lblActiveProfileBanner != null) {
+                    lblActiveProfileBanner.Text = string.Format(I18n.T("ActiveBanner"), activeProfileName);
+                }
+                UpdateUnsavedBadge();
+            }
+            UpdateApplyButtonText();
+        }
+
+        private void HighlightPresetPillForProfile(string profileName) {
+            if (presetButtons == null) return;
+            Button match = null;
+            if (string.Equals(profileName, "Warm", StringComparison.OrdinalIgnoreCase)) match = btnPresetWarm;
+            else if (string.Equals(profileName, "Standard", StringComparison.OrdinalIgnoreCase)) match = btnPresetNeutral;
+            else if (string.Equals(profileName, "Cool", StringComparison.OrdinalIgnoreCase)) match = btnPresetCool;
+            else if (string.Equals(profileName, "Movie", StringComparison.OrdinalIgnoreCase)) match = btnPresetMovie;
+            else if (string.Equals(profileName, "Work", StringComparison.OrdinalIgnoreCase)) match = btnPresetWork;
+            else if (string.Equals(profileName, "Night", StringComparison.OrdinalIgnoreCase)) match = btnPresetNight;
+            HighlightPresetPill(match);
+        }
+
+        private void UpdateApplyButtonText() {
+            if (btnApplyToMonitor == null) return;
+            string monLbl = syncAllMonitors ? I18n.T("AllDisplays") : (selectedMonitorIndex < screenDevices.Count ? screenDevices[selectedMonitorIndex].DisplayLabel : "Monitor");
+            string text = I18n.T("ApplyToMonitor", monLbl);
+            if (revertTracker.IsPending) {
+                text = text + string.Format(" ({0})", revertTracker.SecondsRemaining);
+            }
+            SetHeaderActionBtnText(btnApplyToMonitor, "\u2713", text);
         }
 
         private void UpdateMonitorsHardwareCards() {
@@ -491,6 +592,7 @@ namespace LucentControl {
 
         private void OnControlChanged() {
             if (isUpdatingUi) return;
+            DisplaySnapshot beforeChange = config.AutoRevertEnabled ? CaptureDisplaySnapshot() : null;
             DisplaySettings s = GetCurrentWorkingSettings();
             s.Brightness = sliderBrightness.Value;
             s.Contrast = sliderContrast.Value;
@@ -508,9 +610,13 @@ namespace LucentControl {
                 }
             }
 
+            if (config.AutoRevertEnabled) {
+                BeginOrResetRevert(beforeChange);
+            }
+
             ApplyAllActiveSettings();
 
-            if (config.AutoSave) {
+            if (config.AutoSave && !config.AutoRevertEnabled) {
                 // First-time save prompt if user has not named a custom profile yet
                 if (!hasCustomProfileAssigned) {
                     System.Windows.Input.Mouse.Capture(null);
@@ -579,19 +685,36 @@ namespace LucentControl {
         private void ApplyPreset(double b, double c, double g, double t, double red, double green, double blue, string profileName) {
             UserProfile match = profileManager.Find(profileName);
             double vib = match != null ? match.Vibrance : 1.0;
-            ApplyPreset(b, c, g, t, red, green, blue, vib, profileName);
+            ApplyPreset(b, c, g, t, red, green, blue, vib, profileName, false);
         }
 
         private void ApplyPreset(double b, double c, double g, double t, double red, double green, double blue, double vibrance, string profileName) {
+            ApplyPreset(b, c, g, t, red, green, blue, vibrance, profileName, false);
+        }
+
+        private void ApplyPreset(double b, double c, double g, double t, double red, double green, double blue, double vibrance, string profileName, bool trackForRevert) {
+            DisplaySettings cur = GetCurrentWorkingSettings();
+            DisplaySettings next = new DisplaySettings();
+            next.Brightness = b;
+            next.Contrast = c;
+            next.Gamma = g;
+            next.Temperature = t;
+            next.Red = red;
+            next.Green = green;
+            next.Blue = blue;
+            next.Vibrance = vibrance;
+
+            bool changed = !cur.NearlyEquals(next) || !string.Equals(activeProfileName, profileName, StringComparison.OrdinalIgnoreCase);
+            if (trackForRevert && config.AutoRevertEnabled) {
+                if (changed) {
+                    BeginOrResetRevert(CaptureDisplaySnapshot());
+                }
+            } else if (!trackForRevert) {
+                CancelPendingRevert();
+            }
+
             DisplaySettings s = GetCurrentWorkingSettings();
-            s.Brightness = b;
-            s.Contrast = c;
-            s.Gamma = g;
-            s.Temperature = t;
-            s.Red = red;
-            s.Green = green;
-            s.Blue = blue;
-            s.Vibrance = vibrance;
+            s.CopyFrom(next);
 
             if (syncAllMonitors || screenDevices.Count <= 1) {
                 globalSettings.CopyFrom(s);
@@ -608,11 +731,17 @@ namespace LucentControl {
             ApplyAllActiveSettings();
 
             if (comboActiveProfile != null) {
-                int pIdx = comboActiveProfile.Items.IndexOf(profileName);
-                if (pIdx >= 0) comboActiveProfile.SelectedIndex = pIdx;
+                bool prevUpdating = isUpdatingUi;
+                isUpdatingUi = true;
+                try {
+                    int pIdx = comboActiveProfile.Items.IndexOf(profileName);
+                    if (pIdx >= 0) comboActiveProfile.SelectedIndex = pIdx;
+                } finally {
+                    isUpdatingUi = prevUpdating;
+                }
             }
 
-            if (config.AutoSave && hasCustomProfileAssigned) {
+            if (config.AutoSave && hasCustomProfileAssigned && !(trackForRevert && config.AutoRevertEnabled)) {
                 SaveActiveProfile();
             } else {
                 hasUnsavedChanges = false;
@@ -625,9 +754,17 @@ namespace LucentControl {
         }
 
         private void ResetCurrentOrAll() {
+            DisplaySettings cur = GetCurrentWorkingSettings();
+            DisplaySettings def = new DisplaySettings();
+            bool changed = !cur.NearlyEquals(def) || !string.Equals(activeProfileName, "Standard", StringComparison.OrdinalIgnoreCase);
+            if (config.AutoRevertEnabled && changed) {
+                BeginOrResetRevert(CaptureDisplaySnapshot());
+            }
+
             DisplaySettings s = GetCurrentWorkingSettings();
             s.ResetToDefaults();
-            if (syncAllMonitors) {
+            if (syncAllMonitors || screenDevices.Count <= 1) {
+                globalSettings.ResetToDefaults();
                 foreach (string k in settingsPerMonitor.Keys) {
                     settingsPerMonitor[k].ResetToDefaults();
                 }
@@ -641,8 +778,17 @@ namespace LucentControl {
             HighlightPresetPill(btnPresetNeutral);
 
             if (comboActiveProfile != null) {
-                int pIdx = comboActiveProfile.Items.IndexOf("Standard");
-                if (pIdx >= 0) comboActiveProfile.SelectedIndex = pIdx;
+                bool prevUpdating = isUpdatingUi;
+                isUpdatingUi = true;
+                try {
+                    int pIdx = comboActiveProfile.Items.IndexOf("Standard");
+                    if (pIdx >= 0) comboActiveProfile.SelectedIndex = pIdx;
+                } finally {
+                    isUpdatingUi = prevUpdating;
+                }
+            }
+            if (lblActiveProfileBanner != null) {
+                lblActiveProfileBanner.Text = string.Format(I18n.T("ActiveBanner"), activeProfileName);
             }
             UpdateUnsavedBadge();
         }
@@ -685,17 +831,22 @@ namespace LucentControl {
             RefreshProfilesList();
             RefreshPresetsCatalog();
             if (lblActiveProfileBanner != null) lblActiveProfileBanner.Text = string.Format(I18n.T("ActiveBanner"), activeProfileName);
+            CancelPendingRevert();
             UpdateUnsavedBadge();
         }
 
         public void SaveActiveProfile() {
             if (string.IsNullOrEmpty(activeProfileName) || !hasCustomProfileAssigned) {
+                bool wasPending = revertTracker.IsPending;
+                if (wasPending && revertTimer != null) revertTimer.Stop();
                 string promptTitle = I18n.T("NewProfileTitle");
                 string promptDesc = I18n.T("CustomPresetDesc");
                 string defaultName = profileManager.UniqueName("Custom");
                 string newName = DarkDialog.Prompt(this, promptTitle, promptDesc, defaultName, I18n.T("BtnSave"));
                 if (!string.IsNullOrEmpty(newName)) {
                     SaveCurrentAsProfile(newName);
+                } else if (wasPending && revertTracker.IsPending && revertTimer != null) {
+                    revertTimer.Start();
                 }
                 return;
             }
@@ -703,6 +854,7 @@ namespace LucentControl {
             DisplaySettings s = GetCurrentWorkingSettings();
             profileManager.SaveProfile(activeProfileName, s);
             hasUnsavedChanges = false;
+            CancelPendingRevert();
             UpdateUnsavedBadge();
             RefreshProfilesList();
             RefreshPresetsCatalog();
@@ -907,6 +1059,9 @@ namespace LucentControl {
             if (shellReapplyTimer != null) {
                 shellReapplyTimer.Stop();
             }
+            if (revertTimer != null) {
+                revertTimer.Stop();
+            }
             if (winEventHook != IntPtr.Zero) {
                 NativeMethods.UnhookWinEvent(winEventHook);
                 winEventHook = IntPtr.Zero;
@@ -963,8 +1118,7 @@ namespace LucentControl {
             if (lblUnsavedBadge != null) lblUnsavedBadge.Text = "● " + I18n.T("TagModified");
 
             SetHeaderActionBtnText(btnResetDefault, "\uE72C", I18n.T("ResetToDefault"));
-            string monLbl = syncAllMonitors ? I18n.T("AllDisplays") : (selectedMonitorIndex < screenDevices.Count ? screenDevices[selectedMonitorIndex].DisplayLabel : "Monitor");
-            SetHeaderActionBtnText(btnApplyToMonitor, "\u2713", I18n.T("ApplyToMonitor", monLbl));
+            UpdateApplyButtonText();
 
             if (txtMonHardwareTitle != null) txtMonHardwareTitle.Text = I18n.T("MonHardwareTitle");
             if (txtMonHardwareSubtitle != null) txtMonHardwareSubtitle.Text = I18n.T("MonHardwareSubtitle");
@@ -1008,6 +1162,9 @@ namespace LucentControl {
 
             if (txtAutoSaveTitle != null) txtAutoSaveTitle.Text = I18n.T("AutoSaveTitle");
             if (txtAutoSaveDesc != null) txtAutoSaveDesc.Text = I18n.T("AutoSaveDesc");
+            if (txtAutoRevertTitle != null) txtAutoRevertTitle.Text = I18n.T("AutoRevertTitle");
+            if (txtAutoRevertDesc != null) txtAutoRevertDesc.Text = I18n.T("AutoRevertDesc");
+            if (txtAutoRevertSecondsLabel != null) txtAutoRevertSecondsLabel.Text = I18n.T("AutoRevertSecondsLabel");
             if (txtAutoApplyTitle != null) txtAutoApplyTitle.Text = I18n.T("AutoApplyTitle");
             if (txtAutoApplyDesc != null) txtAutoApplyDesc.Text = I18n.T("AutoApplyDesc");
             if (txtStartupProfileLabel != null) txtStartupProfileLabel.Text = I18n.T("StartupProfileLabel");

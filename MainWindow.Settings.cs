@@ -246,6 +246,104 @@ namespace LucentControl {
             autoSaveCard.Child = autoSaveRow;
             sp.Children.Add(autoSaveCard);
 
+            // 4b. Auto-Revert Countdown Card (with indented duration subcard)
+            Border autoRevertCard = CreateDashboardCard();
+            autoRevertCard.Margin = new Thickness(0, 0, 0, 12);
+            StackPanel autoRevertSp = new StackPanel();
+
+            Grid autoRevertRow = new Grid();
+            autoRevertRow.ColumnDefinitions.Add(new ColumnDefinition() { Width = new GridLength(1, GridUnitType.Star) });
+            autoRevertRow.ColumnDefinitions.Add(new ColumnDefinition() { Width = GridLength.Auto });
+
+            StackPanel autoRevertInfo = new StackPanel();
+            txtAutoRevertTitle = new TextBlock();
+            txtAutoRevertTitle.Text = I18n.T("AutoRevertTitle");
+            txtAutoRevertTitle.FontSize = 14;
+            txtAutoRevertTitle.FontWeight = FontWeights.SemiBold;
+            txtAutoRevertTitle.Foreground = Brushes.White;
+            autoRevertInfo.Children.Add(txtAutoRevertTitle);
+
+            txtAutoRevertDesc = new TextBlock();
+            txtAutoRevertDesc.Text = I18n.T("AutoRevertDesc");
+            txtAutoRevertDesc.FontSize = 12;
+            txtAutoRevertDesc.Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184));
+            txtAutoRevertDesc.TextWrapping = TextWrapping.Wrap;
+            txtAutoRevertDesc.Margin = new Thickness(0, 4, 16, 0);
+            autoRevertInfo.Children.Add(txtAutoRevertDesc);
+
+            Grid.SetColumn(autoRevertInfo, 0);
+            autoRevertRow.Children.Add(autoRevertInfo);
+
+            chkAutoRevert = new CheckBox();
+            chkAutoRevert.IsChecked = config.AutoRevertEnabled;
+            chkAutoRevert.VerticalAlignment = VerticalAlignment.Center;
+            chkAutoRevert.Cursor = Cursors.Hand;
+            chkAutoRevert.Checked += delegate { UpdateAutoRevertState(); };
+            chkAutoRevert.Unchecked += delegate { UpdateAutoRevertState(); };
+            Grid.SetColumn(chkAutoRevert, 1);
+            autoRevertRow.Children.Add(chkAutoRevert);
+            autoRevertSp.Children.Add(autoRevertRow);
+
+            // Indented Subcard: Countdown seconds (greyed out when disabled)
+            subCardAutoRevertSeconds = new Border();
+            subCardAutoRevertSeconds.Margin = new Thickness(24, 14, 0, 0);
+            subCardAutoRevertSeconds.Padding = new Thickness(14, 10, 14, 10);
+            subCardAutoRevertSeconds.Background = new SolidColorBrush(Color.FromRgb(16, 20, 30));
+            subCardAutoRevertSeconds.BorderBrush = new SolidColorBrush(Color.FromRgb(30, 38, 54));
+            subCardAutoRevertSeconds.BorderThickness = new Thickness(1);
+            subCardAutoRevertSeconds.CornerRadius = new CornerRadius(6);
+
+            Grid subRevRow = new Grid();
+            subRevRow.ColumnDefinitions.Add(new ColumnDefinition() { Width = new GridLength(1, GridUnitType.Star) });
+            subRevRow.ColumnDefinitions.Add(new ColumnDefinition() { Width = GridLength.Auto });
+
+            txtAutoRevertSecondsLabel = new TextBlock();
+            txtAutoRevertSecondsLabel.Text = I18n.T("AutoRevertSecondsLabel");
+            txtAutoRevertSecondsLabel.FontSize = 13;
+            txtAutoRevertSecondsLabel.FontWeight = FontWeights.Medium;
+            txtAutoRevertSecondsLabel.Foreground = Brushes.White;
+            txtAutoRevertSecondsLabel.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(txtAutoRevertSecondsLabel, 0);
+            subRevRow.Children.Add(txtAutoRevertSecondsLabel);
+
+            StackPanel secPanel = new StackPanel();
+            secPanel.Orientation = Orientation.Horizontal;
+            secPanel.VerticalAlignment = VerticalAlignment.Center;
+
+            txtAutoRevertSeconds = new TextBox();
+            txtAutoRevertSeconds.Style = darkTextBoxStyle;
+            txtAutoRevertSeconds.Width = 72;
+            txtAutoRevertSeconds.Height = 32;
+            txtAutoRevertSeconds.TextAlignment = TextAlignment.Center;
+            txtAutoRevertSeconds.VerticalContentAlignment = VerticalAlignment.Center;
+            txtAutoRevertSeconds.MaxLength = 3;
+            txtAutoRevertSeconds.Text = DisplayRevertTracker.ClampSeconds(config.AutoRevertSeconds).ToString();
+            txtAutoRevertSeconds.PreviewTextInput += delegate(object sender, System.Windows.Input.TextCompositionEventArgs e) {
+                for (int i = 0; i < e.Text.Length; i++) {
+                    if (!char.IsDigit(e.Text[i])) {
+                        e.Handled = true;
+                        break;
+                    }
+                }
+            };
+            secPanel.Children.Add(txtAutoRevertSeconds);
+
+            TextBlock secUnit = new TextBlock();
+            secUnit.Text = "s";
+            secUnit.FontSize = 12;
+            secUnit.Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184));
+            secUnit.VerticalAlignment = VerticalAlignment.Center;
+            secUnit.Margin = new Thickness(8, 0, 0, 0);
+            secPanel.Children.Add(secUnit);
+
+            Grid.SetColumn(secPanel, 1);
+            subRevRow.Children.Add(secPanel);
+
+            subCardAutoRevertSeconds.Child = subRevRow;
+            autoRevertSp.Children.Add(subCardAutoRevertSeconds);
+            autoRevertCard.Child = autoRevertSp;
+            sp.Children.Add(autoRevertCard);
+
             // 5. Auto-Apply Profile on Startup Card (with greyed-out dropdown)
             Border autoApplyCard = CreateDashboardCard();
             autoApplyCard.Margin = new Thickness(0, 0, 0, 12);
@@ -639,6 +737,8 @@ namespace LucentControl {
                 chkStartMinimized.IsChecked = config.StartMinimized;
                 chkMinimizeOnClose.IsChecked = config.MinimizeOnClose;
                 chkAutoSave.IsChecked = config.AutoSave;
+                if (chkAutoRevert != null) chkAutoRevert.IsChecked = config.AutoRevertEnabled;
+                if (txtAutoRevertSeconds != null) txtAutoRevertSeconds.Text = DisplayRevertTracker.ClampSeconds(config.AutoRevertSeconds).ToString();
                 chkAutoApply.IsChecked = config.AutoApplyProfile;
                 if (chkUseHardwareLut != null) chkUseHardwareLut.IsChecked = config.UseHardwareLut;
                 if (chkRunAsAdmin != null) chkRunAsAdmin.IsChecked = config.RunAsAdmin;
@@ -647,6 +747,7 @@ namespace LucentControl {
                     comboStartupProfile.SelectedIndex = (sIdx >= 0) ? sIdx : 0;
                     comboStartupProfile.IsEnabled = config.AutoApplyProfile;
                 }
+                UpdateAutoRevertState();
                 UpdateHardwareLutState();
                 ApplyAllActiveSettings();
                 UpdateAllTexts();
@@ -661,6 +762,7 @@ namespace LucentControl {
             scroll.Content = sp;
             g.Children.Add(scroll);
             UpdateStartupState();
+            UpdateAutoRevertState();
             UpdateAutoApplyState();
             UpdateHardwareLutState();
             UpdateAdminState();
@@ -740,6 +842,13 @@ namespace LucentControl {
             subCardStartMinimized.Opacity = enabled ? 1.0 : 0.45;
         }
 
+        private void UpdateAutoRevertState() {
+            if (subCardAutoRevertSeconds == null) return;
+            bool enabled = (chkAutoRevert != null && chkAutoRevert.IsChecked == true);
+            subCardAutoRevertSeconds.IsEnabled = enabled;
+            subCardAutoRevertSeconds.Opacity = enabled ? 1.0 : 0.45;
+        }
+
         private void UpdateAutoApplyState() {
             if (subCardStartupProfile == null) return;
             bool enabled = (chkAutoApply.IsChecked == true);
@@ -767,6 +876,20 @@ namespace LucentControl {
             config.StartMinimized = (chkStartMinimized.IsChecked == true);
             config.MinimizeOnClose = (chkMinimizeOnClose.IsChecked == true);
             config.AutoSave = (chkAutoSave.IsChecked == true);
+            if (chkAutoRevert != null) {
+                config.AutoRevertEnabled = (chkAutoRevert.IsChecked == true);
+            }
+            if (txtAutoRevertSeconds != null) {
+                int parsedSec;
+                if (!int.TryParse(txtAutoRevertSeconds.Text.Trim(), out parsedSec)) {
+                    parsedSec = DisplayRevertTracker.DefaultSeconds;
+                }
+                config.AutoRevertSeconds = DisplayRevertTracker.ClampSeconds(parsedSec);
+                txtAutoRevertSeconds.Text = config.AutoRevertSeconds.ToString();
+            }
+            if (!config.AutoRevertEnabled) {
+                CancelPendingRevert();
+            }
             config.AutoApplyProfile = (chkAutoApply.IsChecked == true);
             config.UseHardwareLut = (chkUseHardwareLut != null && chkUseHardwareLut.IsChecked == true);
             config.RunAsAdmin = (chkRunAsAdmin != null && chkRunAsAdmin.IsChecked == true);
@@ -822,6 +945,7 @@ namespace LucentControl {
                 activeProfileName = "Standard";
                 hasCustomProfileAssigned = false;
                 hasUnsavedChanges = false;
+                CancelPendingRevert();
 
                 DwmEngine.Reset();
                 HardwareLutEngine.ResetAll(screenDevices);
@@ -832,11 +956,14 @@ namespace LucentControl {
                 if (chkStartMinimized != null) chkStartMinimized.IsChecked = false;
                 if (chkMinimizeOnClose != null) chkMinimizeOnClose.IsChecked = true;
                 if (chkAutoSave != null) chkAutoSave.IsChecked = false;
+                if (chkAutoRevert != null) chkAutoRevert.IsChecked = true;
+                if (txtAutoRevertSeconds != null) txtAutoRevertSeconds.Text = DisplayRevertTracker.DefaultSeconds.ToString();
                 if (chkAutoApply != null) chkAutoApply.IsChecked = false;
                 if (chkUseHardwareLut != null) chkUseHardwareLut.IsChecked = false;
                 if (chkRunAsAdmin != null) chkRunAsAdmin.IsChecked = false;
 
                 UpdateStartupState();
+                UpdateAutoRevertState();
                 UpdateAutoApplyState();
                 UpdateHardwareLutState();
                 UpdateAdminState();

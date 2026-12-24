@@ -93,6 +93,8 @@ namespace LucentControl {
         private NativeMethods.WinEventDelegate winEventDelegate;
         private IntPtr winEventHook = IntPtr.Zero;
         private DispatcherTimer shellReapplyTimer;
+        private readonly DisplayRevertTracker revertTracker = new DisplayRevertTracker();
+        private DispatcherTimer revertTimer;
         private TextBlock brightTick0;
         private Border brightTick100Badge;
         private TextBlock brightTick100Text;
@@ -192,6 +194,12 @@ namespace LucentControl {
         private TextBlock txtAutoSaveTitle;
         private TextBlock txtAutoSaveDesc;
         private CheckBox chkAutoSave;
+        private TextBlock txtAutoRevertTitle;
+        private TextBlock txtAutoRevertDesc;
+        private CheckBox chkAutoRevert;
+        private Border subCardAutoRevertSeconds;
+        private TextBlock txtAutoRevertSecondsLabel;
+        private TextBox txtAutoRevertSeconds;
         private TextBlock txtAutoApplyTitle;
         private TextBlock txtAutoApplyDesc;
         private CheckBox chkAutoApply;

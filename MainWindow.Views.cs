@@ -938,27 +938,27 @@ namespace LucentControl {
             pillsSp.VerticalAlignment = VerticalAlignment.Center;
 
             btnPresetWarm = CreatePresetPill("☼", I18n.T("PresetWarm"), false, delegate {
-                ApplyPreset(0.85, 0.95, 1.05, 4500, 1.0, 0.95, 0.85, 0.95, "Warm");
+                ApplyPreset(0.85, 0.95, 1.05, 4500, 1.0, 0.95, 0.85, 0.95, "Warm", true);
                 HighlightPresetPill(btnPresetWarm);
             });
             btnPresetNeutral = CreatePresetPill("◎", I18n.T("PresetNeutral"), true, delegate {
-                ApplyPreset(1.0, 1.0, 1.0, 6500, 1.0, 1.0, 1.0, 1.00, "Standard");
+                ApplyPreset(1.0, 1.0, 1.0, 6500, 1.0, 1.0, 1.0, 1.00, "Standard", true);
                 HighlightPresetPill(btnPresetNeutral);
             });
             btnPresetCool = CreatePresetPill("❄", I18n.T("PresetCool"), false, delegate {
-                ApplyPreset(1.0, 1.10, 1.0, 8000, 0.92, 0.96, 1.0, 1.05, "Cool");
+                ApplyPreset(1.0, 1.10, 1.0, 8000, 0.92, 0.96, 1.0, 1.05, "Cool", true);
                 HighlightPresetPill(btnPresetCool);
             });
             btnPresetMovie = CreatePresetPill("🎞", I18n.T("PresetMovie"), false, delegate {
-                ApplyPreset(0.90, 1.15, 1.15, 5800, 1.0, 0.95, 0.90, 1.20, "Movie");
+                ApplyPreset(0.90, 1.15, 1.15, 5800, 1.0, 0.95, 0.90, 1.20, "Movie", true);
                 HighlightPresetPill(btnPresetMovie);
             });
             btnPresetWork = CreatePresetPill("💻", I18n.T("PresetWork"), false, delegate {
-                ApplyPreset(0.80, 1.0, 1.0, 6000, 1.0, 1.0, 0.96, 0.95, "Work");
+                ApplyPreset(0.80, 1.0, 1.0, 6000, 1.0, 1.0, 0.96, 0.95, "Work", true);
                 HighlightPresetPill(btnPresetWork);
             });
             btnPresetNight = CreatePresetPill("🌙", I18n.T("PresetNight"), false, delegate {
-                ApplyPreset(0.65, 0.90, 1.0, 3400, 1.0, 0.84, 0.68, 0.85, "Night");
+                ApplyPreset(0.65, 0.90, 1.0, 3400, 1.0, 0.84, 0.68, 0.85, "Night", true);
                 HighlightPresetPill(btnPresetNight);
             });
 
@@ -1098,7 +1098,7 @@ namespace LucentControl {
                     string profName = comboActiveProfile.SelectedItem.ToString();
                     UserProfile p = profileManager.Find(profName);
                     if (p != null) {
-                        ApplyPreset(p.Brightness, p.Contrast, p.Gamma, p.Temperature, p.Red, p.Green, p.Blue, p.Vibrance, p.Name);
+                        ApplyPreset(p.Brightness, p.Contrast, p.Gamma, p.Temperature, p.Red, p.Green, p.Blue, p.Vibrance, p.Name, true);
                         activeProfileName = p.Name;
                         hasCustomProfileAssigned = !p.IsBuiltIn;
                         hasUnsavedChanges = false;
@@ -1126,12 +1126,16 @@ namespace LucentControl {
             btnSaveAsNewProfile.Margin = new Thickness(6, 0, 0, 0);
             btnSaveAsNewProfile.Padding = new Thickness(12, 0, 12, 0);
             btnSaveAsNewProfile.Click += delegate {
+                bool wasPending = revertTracker.IsPending;
+                if (wasPending && revertTimer != null) revertTimer.Stop();
                 string promptTitle = I18n.T("NewProfileTitle");
                 string promptDesc = I18n.T("CustomPresetDesc");
                 string defaultName = profileManager.UniqueName("Custom");
                 string newName = DarkDialog.Prompt(this, promptTitle, promptDesc, defaultName, I18n.T("BtnSave"));
                 if (!string.IsNullOrEmpty(newName)) {
                     SaveCurrentAsProfile(newName);
+                } else if (wasPending && revertTracker.IsPending && revertTimer != null) {
+                    revertTimer.Start();
                 }
             };
             profSp.Children.Add(btnSaveAsNewProfile);
@@ -1189,10 +1193,7 @@ namespace LucentControl {
 
             btnApplyToMonitor.Content = applySp;
             btnApplyToMonitor.Click += delegate {
-                ApplyAllActiveSettings();
-                if (config.AutoSave) {
-                    SaveActiveProfile();
-                }
+                CommitPendingChanges();
             };
             actRow.Children.Add(btnApplyToMonitor);
 
